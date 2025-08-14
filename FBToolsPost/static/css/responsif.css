@@ -1,0 +1,10 @@
+@media (max-width: 600px) {
+  .dashboard-container {
+    max-width: 98vw;
+    padding: 12px 4vw;
+  }
+  .menu-section {
+    flex-direction: column;
+    gap: 10px;
+  }
+}

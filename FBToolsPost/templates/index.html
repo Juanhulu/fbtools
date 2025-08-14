@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FB Tools Dashboard</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/all.style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/index.css' %}">
+    <link rel="stylesheet" href="{% static 'css/responsif.css' %}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="{% static 'script/all.script.js' %}"></script>
+</head>
+<body>
+    {% include 'loading.html' %}
+    <div class="dashboard-container">
+        <header>
+            <h2><i class="fa-brands fa-facebook"></i> FB Tools Dashboard</h2>
+        </header>
+        <section class="user-info">
+            <div>
+                <i class="fa-solid fa-user"></i>
+                <span id="username">Username: <b>{{ username }}</b></span>
+            </div>
+            <div>
+                <i class="fa-solid fa-id-card"></i>
+                <span id="userid">UserID: <b>{{ userid }}</b></span>
+            </div>
+        </section>
+        <section class="gemini-key-section">
+            <label for="geminiKey"><i class="fa-solid fa-key"></i> Gemini API Key:</label>
+            <div class="gemini-key-edit">
+                <input type="text" id="geminiKey" placeholder="Masukkan Gemini Key..." value="{{ gemini_key }}">
+                <button id="saveGeminiKey"><i class="fa-solid fa-floppy-disk"></i> Simpan</button>
+            </div>
+        </section>
+        <nav class="menu-section">
+            <button class="menu-btn" id="postTextBtn"><i class="fa-solid fa-pen"></i> Create Post (Text Only)</button>
+            <button class="menu-btn" id="postImageBtn"><i class="fa-solid fa-image"></i> Create Post with Image</button>
+        </nav>
+        <div class="logout">
+            <button id="logoutBtn"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+        </div>
+        <section id="postSection" class="post-section" style="display:none;"></section>
+
+        <!-- Modal Create Post Text Only -->
+        <div id="modalPostText" class="modal" style="display:none;">
+            <div class="modal-content">
+                <span class="close" id="closeModalText">&times;</span>
+                <h3><i class="fa-solid fa-pen"></i> Create Post (Text Only)</h3>
+                <div class="modal-row">
+                    <textarea id="postTextInput" placeholder="Tulis post di sini..." rows="4"></textarea>
+                    <button id="generateTextBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
+                </div>
+                <div class="modal-actions">
+                    <button id="postTextSubmit"><i class="fa-solid fa-paper-plane"></i> Posting</button>
+                </div>
+                <div id="postTextStatus" class="modal-status"></div>
+            </div>
+        </div>
+
+        <!-- Modal Create Post with Image -->
+        <div id="modalPostImage" class="modal" style="display:none;">
+            <div class="modal-content">
+                <span class="close" id="closeModalImage">&times;</span>
+                <h3><i class="fa-solid fa-image"></i> Create Post with Image</h3>
+                <div class="modal-row">
+                    <input type="text" id="captionInput" placeholder="Caption...">
+                    <button id="generateCaptionBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate Caption</button>
+                    <button id="generateImageBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate Image</button>
+                </div>
+                <div class="image-preview" id="imagePreview" style="display:none;"></div>
+                <div class="modal-actions">
+                    <button id="postImageSubmit"><i class="fa-solid fa-paper-plane"></i> Posting</button>
+                    <button id="postImageInfo"><i class="fa-solid fa-info-circle"></i> Info</button>
+                </div>
+                <div id="postImageStatus" class="modal-status"></div>
+            </div>
+        </div>
+
+        <div id="modalConfirmLogout" class="modal" style="display:none;">
+            <div class="modal-content">
+                <span class="close" id="closeModalLogout">&times;</span>
+                <h3><i class="fa-solid fa-right-from-bracket"></i> Konfirmasi Logout</h3>
+                <p>Apakah Anda yakin ingin logout?</p>
+                <div class="modal-actions">
+                    <button id="confirmLogoutBtn"><i class="fa-solid fa-check"></i> Ya</button>
+                    <button id="cancelLogoutBtn"><i class="fa-solid fa-xmark"></i> Tidak</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+    <script src="../static/script/index.js"></script>
+</body>
+</html>
