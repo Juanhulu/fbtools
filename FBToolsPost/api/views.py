@@ -3,7 +3,7 @@ from django.views.decorators.csrf import csrf_exempt
 from base64 import b64decode, b64encode
 from FBToolsPost.services import (
     facebook_cek_login, login_cookie, c_user, add_gemini_key, gemini_generate_caption, gemini_generate_image, get_gemini_key,
-    create_post, json, ms
+    create_post, get_data, get_simple_mp4_list, get_token_eaab, post_video_to_facebook, json, ms, re
 )
 
 # Create your API here.
@@ -102,12 +102,86 @@ def create_post_api(request):
             return ms({"message": "Data tidak ditemukan"}, False)
         text = data.get("text")
         base64_image = data.get("image", None)
+        user_data = data.get("user_data")
         if not text:
             return ms({"message": "Text tidak ditemukan"}, False)
         status, message = create_post(
-            request.session.get("cookie"), text, base64_image
+            user_data, request.session.get("cookie"), text, base64_image
         )
         return ms({"message": message, "text": text}, status)
+    except Exception as e:
+        return ms({"message": str(e)}, False)
+
+@csrf_exempt
+def post_video_api(request):
+    try:
+        cookie = request.session.get("cookie")
+        if not cookie:
+            return ms({"message": "Tidak ada cookie yang ditemukan"}, False)
+        raw = request.body.decode()
+        if not raw:
+            return ms({"message": "Tidak ada data yang terkirim"}, False)
+        data = json.loads(b64decode(raw))
+        if not data:
+            return ms({"message": "Data tidak ditemukan"}, False)
+        text = data.get("text")
+        token = data.get("token")
+        video = data.get("video", None)
+        post_type = data.get("type", "reel")
+        if not text:
+            return ms({"message": "Text tidak ditemukan"}, False)
+        status, result = post_video_to_facebook(
+            cookie, token, video, text, reels=True if post_type == "reel" else False
+        )
+        return ms(result, status)
+    except Exception as e:
+        return ms({"message": str(e)}, False)
+
+@csrf_exempt
+def get_data_api(request):
+    try:
+        cookie = request.session.get("cookie")
+        if not cookie:
+            return ms({"message": "Tidak ada cookie yang ditemukan"}, False)
+        data, response = get_data(cookie)
+        if not response:
+            return ms({"message": "Tidak ada response dari facebook"})
+        return ms(data)
+    except Exception as e:
+        return ms({"message": str(e)}, False)
+
+@csrf_exempt
+def fetch_video_info_api(request):
+    try:
+        raw = request.body.decode()
+        if not raw:
+            return ms({"message": "Tidak ada data yang terkirim"}, False)
+        data = json.loads(b64decode(raw))
+        if not data:
+            return ms({"message": "Data tidak ditemukan"}, False)
+        cookie = request.session.get("cookie")
+        if not cookie:
+            return ms({"message": "Tidak ada cookie yang ditemukan"}, False)
+        url = data.get("url")
+        if not url:
+            return ms({"message": "Silahkan sertakan url video"}, False)
+        data = get_simple_mp4_list(url)
+        if not data:
+            return ms({"message": "Tidak ada data"})
+        return ms({"info": data})
+    except Exception as e:
+        return ms({"message": str(e)}, False)
+
+@csrf_exempt
+def get_token_api(request):
+    try:
+        cookie = request.session.get("cookie")
+        if not cookie:
+            return ms({"message": "Tidak ada cookie yang ditemukan"}, False)
+        token = get_token_eaab(cookie)
+        if not token:
+            return ms({"message": "Tidak ada token yang ditemukan"}, False)
+        return ms({"message": "Berhasil mengambil token", "token": token})
     except Exception as e:
         return ms({"message": str(e)}, False)
 

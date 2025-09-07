@@ -11,11 +11,16 @@ from bs4 import BeautifulSoup as bs
 import json
 from time import strftime, sleep
 from django.http import JsonResponse
+import yt_dlp, urllib
 
 windowsua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36'
 headers_get  = lambda i=windowsua : {'Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7','Accept-Encoding':'gzip, deflate','Accept-Language':'en-US,en;q=0.9','Cache-Control':'max-age=0','Pragma':'akamai-x-cache-on, akamai-x-cache-remote-on, akamai-x-check-cacheable, akamai-x-get-cache-key, akamai-x-get-extracted-values, akamai-x-get-ssl-client-session-id, akamai-x-get-true-cache-key, akamai-x-serial-no, akamai-x-get-request-id,akamai-x-get-nonces,akamai-x-get-client-ip,akamai-x-feo-trace','Sec-Ch-Prefers-Color-Scheme':'light','Sec-Ch-Ua':'','Sec-Ch-Ua-Full-Version-List':'','Sec-Ch-Ua-Mobile':'?0','Sec-Ch-Ua-Platform':'','Sec-Ch-Ua-Platform-Version':'','Sec-Fetch-Dest':'document','Sec-Fetch-Mode':'navigate','Sec-Fetch-Site':'same-origin','Sec-Fetch-User':'?1','Upgrade-Insecure-Requests':'1','User-Agent':i,'Viewport-Width':'924'}
 headers_post = lambda i=windowsua : {'Accept':'*/*','Accept-Encoding':'gzip, deflate','Accept-Language':'en-US,en;q=0.9','Content-Type':'application/x-www-form-urlencoded','Origin':'https://www.facebook.com','Sec-Ch-Prefers-Color-Scheme':'dark','Sec-Ch-Ua':'','Sec-Ch-Ua-Full-Version-List':'','Sec-Ch-Ua-Mobile':'?0','Sec-Ch-Ua-Model':'','Sec-Ch-Ua-Platform':'','Sec-Ch-Ua-Platform-Version':'','Sec-Fetch-Dest':'empty','Sec-Fetch-Mode':'cors','Sec-Fetch-Site':'same-origin','User-Agent':i}
 ms = lambda data, status=True: JsonResponse({"success" if status else "error": data})
+prompt_caption_for_image = "Berikan keterangan untuk gambar ini yang sesuai untuk postingan Facebook dengan kurang dari 300 karakter. Jangan menambahkan apa pun di luar keterangan. Jika memungkinkan, batasi keterangan lebih dari 100 karakter, dan batasi di bawah 300 karakter. Kuncinya adalah batasi keterangan dalam 300 karakter, dan pertahankan teks aslinya. Berikan teksnya secara langsung. ingat, cukup 1 caption dan jangan ada yang lain selain satu caption tersebut"
+prompt_caption_only = "Berikan keterangan acak yang sesuai untuk postingan Facebook dengan kurang dari 300 karakter. Jangan menambahkan apa pun di luar keterangan. Jika memungkinkan, batasi keterangan hingga lebih dari 100 karakter, dan usahakan di bawah 300. Kuncinya adalah membatasi keterangan hingga 300 karakter dan tetap mempertahankan teks aslinya. Berikan keterangan langsung. Jangan sertakan apa pun selain keterangan, termasuk pengantar atau teks apa pun yang tidak terkait dengan keterangan. ingat, cukup 1 caption dan jangan ada yang lain selain satu caption tersebut, dan kalau bisa juga tambahkan hastag, seperti #fyp #sukses, dll secukupnya saja."
+prompt_image_generate = "Buatkan sebuah gambar berkualitas tinggi yang cocok untuk postingan Facebook dengan tema menarik, unik, dan penuh makna. Gambar harus menampilkan objek utama yang jelas (misalnya manusia, hewan, makanan, motivasi, atau benda tertentu pokoknya yang menarik) dengan komposisi yang rapi dan warna harmonis. Hindari gambar kabur, acak, atau abstrak tanpa arti. Pastikan gambar dapat menyampaikan pesan atau cerita yang dapat dimengerti penonton, dan sebisa mungkin topik dari gambar jangan yang sederhana kayak matahari terbenam, tapi pastikan topik gambar itu terlihat baru atau wow."
+
 
 preset_post = [
     "106018623298955", "221828835275596",
@@ -91,10 +96,6 @@ def facebook_cek_login(cookie):
     except:
         return False
 
-prompt_caption_for_image = "Berikan keterangan untuk gambar ini yang sesuai untuk postingan Facebook dengan kurang dari 300 karakter. Jangan menambahkan apa pun di luar keterangan. Jika memungkinkan, batasi keterangan lebih dari 100 karakter, dan batasi di bawah 300 karakter. Kuncinya adalah batasi keterangan dalam 300 karakter, dan pertahankan teks aslinya. Berikan teksnya secara langsung. ingat, cukup 1 caption dan jangan ada yang lain selain satu caption tersebut"
-prompt_caption_only = "Berikan keterangan acak yang sesuai untuk postingan Facebook dengan kurang dari 300 karakter. Jangan menambahkan apa pun di luar keterangan. Jika memungkinkan, batasi keterangan hingga lebih dari 100 karakter, dan usahakan di bawah 300. Kuncinya adalah membatasi keterangan hingga 300 karakter dan tetap mempertahankan teks aslinya. Berikan keterangan langsung. Jangan sertakan apa pun selain keterangan, termasuk pengantar atau teks apa pun yang tidak terkait dengan keterangan. ingat, cukup 1 caption dan jangan ada yang lain selain satu caption tersebut"
-prompt_image_generate = "Buatkan sebuah gambar berkualitas tinggi yang cocok untuk postingan Facebook dengan tema menarik, unik, dan penuh makna. Gambar harus menampilkan objek utama yang jelas (misalnya manusia, hewan, pemandangan, wisata, makanan, motivasi, atau benda tertentu pokoknya yang menarik) dengan komposisi yang rapi dan warna harmonis. Hindari gambar kabur, acak, atau abstrak tanpa arti. Pastikan gambar dapat menyampaikan pesan atau cerita yang dapat dimengerti penonton."
-
 def gemini_generate_caption(gemini_key, image_base64=None, prompt=None):
     if not gemini_key:
         return False, "Gemini API Key tidak ditemukan"
@@ -133,7 +134,6 @@ def gemini_generate_image(gemini_key, prompt=prompt_image_generate):
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key={gemini_key}"
     response = http.post(url, json=data)
-    open("response.json", "w", encoding="utf-8").write(response.text)
 
     if response.status_code != 200:
         return False, f"Error: {response.text}"
@@ -179,25 +179,40 @@ def upload_image(image, data, cookie):
         return match.group(1)
     return None
 
-def get_data(req):
-    req_str = str(req)
-    data = {}
-    patterns = {'actorID': r'"actorID":"(\d+)"','haste_session': r'"haste_session":"(.*?)"','connectionClass': r'"connectionClass":"(\w+)"','__spin_r': r'"__spin_r":(\d+)','__spin_b': r'"__spin_b":"(.*?)"','__spin_t': r'"__spin_t":(\d+)','hsi': r'"hsi":"(.*?)"','fb_dtsg': r'"DTSGInitialData",\[\],{"token":"([^"]+)"}','jazoest': r'jazoest=(\d+)','lsd': r'"LSD",\[\],{"token":"([^"]+)"}'}
-    data['av'] = re.search(patterns['actorID'], req_str).group(1)
-    data['__user'] = data['av']
-    data['__hs'] = re.search(patterns['haste_session'], req_str).group(1)
-    data['__ccg'] = re.search(patterns['connectionClass'], req_str).group(1)
-    data['__spin_r'] = re.search(patterns['__spin_r'], req_str).group(1)
-    data['__spin_b'] = re.search(patterns['__spin_b'], req_str).group(1)
-    data['__spin_t'] = re.search(patterns['__spin_t'], req_str).group(1)
-    data['__hsi'] = re.search(patterns['hsi'], req_str).group(1)
-    data['fb_dtsg'] = re.search(patterns['fb_dtsg'], req_str).group(1)
-    data['jazoest'] = re.search(patterns['jazoest'], req_str).group(1)
-    data['lsd'] = re.search(patterns['lsd'], req_str).group(1)
-    data['dpr'] = '1.5'
-    data['__comet_req'] = '15'
-    data['__a'] = str(random.randint(1, 5)) 
-    return data
+def get_data(cookie, url="https://www.facebook.com/profile.php"):
+    patterns = {
+        'actorID': r'"actorID":"(\d+)"',
+        'haste_session': r'"haste_session":"(.*?)"',
+        'connectionClass': r'"connectionClass":"(\w+)"',
+        '__spin_r': r'"__spin_r":(\d+)',
+        '__spin_b': r'"__spin_b":"(.*?)"',
+        '__spin_t': r'"__spin_t":(\d+)',
+        'hsi': r'"hsi":"(.*?)"',
+        'fb_dtsg': r'"DTSGInitialData",\[\],{"token":"([^"]+)"}',
+        'jazoest': r'jazoest=(\d+)',
+        'lsd': r'"LSD",\[\],{"token":"([^"]+)"}',
+        'sessionID': r'"sessionID":"(.*?)"'
+    }
+    data = {
+        'dpr': '1.5',
+        '__comet_req': '15',
+        '__a': str(random.randint(1, 5))
+    }
+    try:
+        response = http.get(url, headers=headers_get(), 
+                          allow_redirects=True, timeout=(10, 15), 
+                          cookies={"cookie": cookie})
+        req = bs(response.content, 'html.parser')
+        req_str = str(req)
+    except:return {}, ""
+    for key, pattern in patterns.items():
+        try:
+            match = re.search(pattern, req_str)
+            if match:data[key if key != 'actorID' else 'av'] = match.group(1)
+        except:data[key if key != 'actorID' else 'av'] = None
+    data['__user'] = data.get('av')
+    data['sessionID'] = data.get('sessionID')
+    return data, req_str
     
 def account_data(cookie=None, userid=None):
     cookie = filter_page(cookie)
@@ -221,15 +236,13 @@ def account_data(cookie=None, userid=None):
     returned_data["newcookie"] = new_cookie.replace('cookie=','')
     return returned_data
 
-def create_post(cookie, text, path_image):
+def create_post(data, cookie, text, path_image):
     try:
         with http.Session() as r:
             r.cookies.update({"cookie": cookie})
-            response = bs(r.get('https://www.facebook.com/profile.php', headers=headers_get(), allow_redirects=True, timeout=(10,20)).content,'html.parser')
-            try:sessionID = re.search('"sessionID":"(.*?)"',str(response)).group(1)
-            except Exception:return False, "Gagal mendapatkan session ID, silakan coba lagi."
-            data = get_data(response)
-            # print(data)
+            sessionID = data.get("sessionID")
+            if not sessionID:
+                return False, "Gagal mendapatkan session ID, silakan coba lagi."
             if not path_image:
                 post_image = []
             else:
@@ -293,7 +306,6 @@ def create_post(cookie, text, path_image):
                 'fb_api_analytics_tags': '["qpl_active_flow_ids=431626709"]'
             })
             response = r.post('https://www.facebook.com/api/graphql', data=data, headers=headers_post())
-            open("response-facebook.json", "w", encoding="utf-8").write(response.text)
             if '"story_create"' in response.text:
                 time_post = strftime('%T')
                 post_id = response.json()["data"]["story_create"]["post_id"]
@@ -334,10 +346,180 @@ def add_gemini_key(c_user, gemini_key):
 def get_gemini_key(c_user):
     if not c_user:
         return ""
-    
     try:
         user = UserData.objects.get(c_user=c_user)
         return user.gemini_key or ""
     except UserData.DoesNotExist:
         return ""
 
+def get_video_info(url):
+    """
+    Ambil informasi video dan daftar kualitas MP4 yang didukung tanpa duplikat
+    
+    Parameters:
+    url (str): URL video (YouTube, TikTok, Instagram, dll)
+    
+    Returns:
+    dict: Informasi video dan list format yang tersedia
+    """
+    ydl_opts = {
+        'quiet': True,
+        'no_warnings': True,
+    }
+    
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            result = {
+                'title': info.get('title', 'Unknown'),
+                'duration': info.get('duration', 0),
+                'uploader': info.get('uploader', 'Unknown'),
+                'view_count': info.get('view_count', 0),
+                'thumbnail': info.get('thumbnail', ''),
+                'webpage_url': info.get('webpage_url', ''),
+                'extractor': info.get('extractor_key', 'Unknown'),
+                'list_format': []
+            }
+            best_formats = {}
+            for fmt in info.get('formats', []):
+                if (fmt.get('height') and 
+                    fmt.get('url') and 
+                    fmt.get('ext') == 'mp4' and 
+                    fmt.get('protocol') in ['https', 'http']):
+                    
+                    resolution = f"{fmt['height']}p"
+                    filesize = fmt.get('filesize', 0) or 0  # Handle None values
+                    if (resolution not in best_formats or 
+                        filesize > (best_formats[resolution]['filesize'] or 0)):
+                        
+                        best_formats[resolution] = {
+                            'format': resolution,
+                            'url': fmt['url'],
+                            'ext': fmt.get('ext', ''),
+                            'filesize': filesize,
+                            'vcodec': fmt.get('vcodec', ''),
+                            'acodec': fmt.get('acodec', ''),
+                            'format_id': fmt.get('format_id', ''),
+                            'format_note': fmt.get('format_note', '')
+                        }
+            result['list_format'] = list(best_formats.values())
+            try:
+                result['list_format'].sort(
+                    key=lambda x: int(x['format'].replace('p', '')), 
+                    reverse=True
+                )
+            except:
+                pass
+            return result
+    except Exception as e:
+        print(f"Error extracting video info: {e}")
+        return None
+
+
+def get_simple_mp4_list(url):
+    """
+    Ambil daftar sederhana format MP4 yang tersedia
+    
+    Parameters:
+    url (str): URL video
+    
+    Returns:
+    list: Daftar format MP4 [{'format': '720p', 'url': '...'}, ...]
+    """
+    info = get_video_info(url)
+    if not info:
+        return []
+    simple_list = {
+        'title': info['title'],
+        'thumbnail': info['thumbnail'],
+        "available_formats": []
+    }
+    for fmt in info['list_format']:
+        simple_list["available_formats"].append({
+            'format': fmt['format'],
+            'url': fmt['url']
+        })
+    
+    return simple_list
+
+def get_token_eaab(cookie) -> str | None:
+    """
+    Mengambil token dari halaman Ads Manager.
+
+    Returns:
+        str | None: Mengembalikan token jika ditemukan, jika tidak None.
+    """
+    with http.Session() as r:
+        r.cookies.update({"cookie": cookie})
+        r.headers.update(
+            {
+                "Accept-Encoding": "gzip, deflate",
+                "Accept-Language": "id",
+                "Connection": "keep-alive",
+                "Host": "adsmanager.facebook.com",
+                "sec-ch-ua-mobile": "?0",
+                "Accept": "*/*",
+                "Sec-Fetch-Dest": "empty",
+                "Sec-Fetch-Mode": "cors",
+                "Sec-Fetch-Site": "none",
+                "Sec-Fetch-Storage-Access": "active",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",
+            }
+        )
+    try:
+        response = r.get(
+            "https://adsmanager.facebook.com/adsmanager/manage/campaigns",
+            allow_redirects=True,
+            timeout=30
+        )
+        response.raise_for_status()
+    except http.RequestException as e:
+        print(e)
+        return None
+    token_match = re.search(r'window\.__accessToken="(EAAB\w+)"', response.text)
+    if token_match:
+        return token_match.group(1)
+    else:
+        return None
+
+def post_video_to_facebook(cookie, access_token, video_url, caption="", schedule_time=None, reels=True):
+    with http.Session() as r:
+        r.cookies.update({"cookie": cookie})
+    """
+    Posting video ke akun Facebook pribadi dari URL video
+    
+    Parameters:
+    access_token (str): Facebook Access Token
+    video_url (str): URL langsung ke video (harus format MP4)
+    caption (str): Keterangan untuk postingan
+    schedule_time (int): Timestamp Unix untuk penjadwalan (opsional)
+    
+    Returns:
+    dict: Response dari Facebook API
+    """
+    endpoint = f"https://graph.facebook.com/v13.0/me/{'videos' if not reels else 'video_reels'}"
+    params = {
+        "access_token": access_token,
+        "file_url": video_url, 
+        "description": caption,
+        "privacy": json.dumps({"value": "EVERYONE"})
+    }
+    # source = {
+    #     "source": urllib.request.urlopen(video_url).read()
+    # }
+    if schedule_time:
+        params['published'] = 'true'
+        params['scheduled_publish_time'] = schedule_time
+    
+    try:
+        response = r.post(endpoint, params=params)
+        result = response.json()
+        print(result)
+        
+        if 'id' in result:
+            return True, {"post_id": result["id"], "message": f"Video berhasil di posting. Id postingan: {result['id']}"}
+        else:
+            error_msg = result.get('error', {}).get('message', 'Unknown error')
+            return False, {"message": error_msg}
+    except Exception as e:
+        return False, {"message": str(e)}
